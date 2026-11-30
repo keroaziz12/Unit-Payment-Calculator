@@ -599,9 +599,11 @@
 
   function aiCredentials() {
     const cfg = window.UPC_CONFIG || {};
+    const savedKey = localStorage.getItem('upc.aiKey') || '';
+    const savedModel = localStorage.getItem('upc.aiModel') || '';
     return {
-      key: String(cfg.geminiKey || settings.apiKey || '').trim(),
-      model: String(cfg.geminiModel || settings.model || DEFAULTS.model).trim(),
+      key: String(savedKey || cfg.geminiKey || settings.apiKey || '').trim(),
+      model: String(savedModel || cfg.geminiModel || settings.model || DEFAULTS.model).trim(),
       fallbackModel: String(cfg.geminiFallbackModel || 'gemini-3.1-flash-lite').trim(),
     };
   }

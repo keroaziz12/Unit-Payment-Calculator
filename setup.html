@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One-time AI setup — Unit Payment Calculator</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+    .setup-card { max-width: 520px; width: 100%; }
+    .setup-card .field { margin: 14px 0; }
+    .setup-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .saved-note { margin-top: 14px; font-weight: 600; color: #16794b; }
+  </style>
+</head>
+<body>
+  <section class="card setup-card">
+    <div class="card-head">
+      <span class="step">AI</span>
+      <div>
+        <h2>One-time AI setup</h2>
+        <p>For the GitHub Pages version. Do this once in the browser you use.</p>
+      </div>
+    </div>
+
+    <p class="hint">The key is saved only in this browser's localStorage. It is not sent to this site and is not stored in the public repository.</p>
+
+    <label class="field">
+      <span>Gemini API key</span>
+      <input type="password" id="keyInput" placeholder="Paste your Gemini key" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="field">
+      <span>Primary model</span>
+      <input type="text" id="modelInput" value="gemini-3.5-flash-lite" spellcheck="false">
+    </label>
+
+    <div class="setup-actions">
+      <button class="btn primary" id="saveBtn">Save in this browser</button>
+      <button class="btn ghost small" id="clearBtn">Clear saved key</button>
+      <a class="btn ghost small" href="index.html">Open calculator</a>
+    </div>
+    <p class="saved-note" id="savedNote" hidden>Saved. Go back to the calculator and upload a schedule.</p>
+  </section>
+
+  <script>
+    const keyInput = document.querySelector('#keyInput');
+    const modelInput = document.querySelector('#modelInput');
+    const savedNote = document.querySelector('#savedNote');
+
+    keyInput.value = localStorage.getItem('upc.aiKey') || '';
+    modelInput.value = localStorage.getItem('upc.aiModel') || 'gemini-3.5-flash-lite';
+
+    document.querySelector('#saveBtn').addEventListener('click', () => {
+      const key = keyInput.value.trim();
+      const model = modelInput.value.trim() || 'gemini-3.5-flash-lite';
+      if (!key) { savedNote.textContent = 'Paste a key first.'; savedNote.hidden = false; return; }
+      localStorage.setItem('upc.aiKey', key);
+      localStorage.setItem('upc.aiModel', model);
+      savedNote.textContent = 'Saved. Go back to the calculator and upload a schedule.';
+      savedNote.hidden = false;
+    });
+
+    document.querySelector('#clearBtn').addEventListener('click', () => {
+      localStorage.removeItem('upc.aiKey');
+      localStorage.removeItem('upc.aiModel');
+      keyInput.value = '';
+      savedNote.textContent = 'Saved key cleared.';
+      savedNote.hidden = false;
+    });
+  </script>
+</body>
+</html>

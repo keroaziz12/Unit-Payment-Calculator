@@ -52,18 +52,28 @@ Total = DP + R
 - **حد مهم:** Front-end ما يقدرش يعمل login حقيقي. „Private access only“ هنا معناها إن الأدوات ملفات محلية على جهاز Andrew (أو استضافة ثابتة بدون حماية). لو عايز رابط محمي بكلمة سر حقيقية على الإنترنت، محتاج سيرفر/Hosting مع Auth — دي حاجة تانية في السعر والوقت.
 
 ## تفعيل الـ AI (من غير أوبشن في الواجهة)
-1. افتح رابط `https://aistudio.google.com/app/apikey` وسجّل دخول Google واضغط **Create API key** (المجاني كافي).
-2. انسخ `config.example.js` باسم `config.js` (الملف ده مستبعد من GitHub عشان المفتاح ما يتشرش)، والصق الـ key مكان `PASTE_KEY_HERE` (من غير مسافات زيادة). لو رجع 401 معناه إن المفتاح غلط أو اتلغى — اعمل واحد جديد.
-   ```js
-   window.UPC_CONFIG = {
-     geminiKey: "PASTE_KEY_HERE",
-     geminiModel: "gemini-3.5-flash-lite",
-     geminiFallbackModel: "gemini-3.1-flash-lite"
-   };
-   ```
-3. خلّي `index.html` مفتوح من جديد. من دلوقتي أي صورة هتتقرأ بالـ AI **تلقائياً أول حاجة**. لو الموديل الأساسي فشل أو اتزحم، البرنامج بيجرب الموديل الاحتياطي تلقائياً، وبعدين الـ OCR المحلي. المستخدم مش ه يشوف أي اختيار.
+البرنامج بيقرأ الـ key بالترتيب ده: **متصفحك** ← **`config.js` المحلي**.
 
-الملف `config.js` مش ظاهر في الواجهة خالص ومش مرفوع على GitHub (موجود في `.gitignore`). لو سابيت الـ key فاضي، الأداة هتشتغل محلي بس.
+### لو شغال من GitHub Pages (حالة الموقع المنشور)
+1. افتح `https://aistudio.google.com/app/apikey` وسجّل دخول Google واضغط **Create API key**.
+2. افتح **`https://keroaziz12.github.io/Unit-Payment-Calculator/setup.html`** مرة واحدة، الصق الـ key واضغط **Save in this browser**.
+3. ارجع لـ `index.html` واعمل Refresh.
+
+الـ key هيُحفظ في **المتصفح ده بس** (localStorage)، مش في الـ repo. عشان كده `config.js` مش موجود على GitHub Pages، والصفحة بتشتغل من غير ما أي حد يشوف المفتاح.
+
+### لو شغال من ملفات الكمبيوتر
+انسخ `config.example.js` باسم `config.js` والصق الـ key مكان `PASTE_KEY_HERE`:
+```js
+window.UPC_CONFIG = {
+  geminiKey: "PASTE_KEY_HERE",
+  geminiModel: "gemini-3.5-flash-lite",
+  geminiFallbackModel: "gemini-3.1-flash-lite"
+};
+```
+
+من دلوقتي أي صورة هتتقرأ بالـ AI **تلقائياً أول حاجة**. لو الموديل الأساسي فشل أو اتزحم، البرنامج بيجرب الموديل الاحتياطي تلقائياً، وبعدين الـ OCR المحلي. المستخدم مش ه يشوف أي اختيار. لو رجع 401 معناه إن المفتاح غلط أو اتلغى — اعمل واحد جديد.
+
+الملف `config.js` مش ظاهر في الواجهة خالص ومستبعد من GitHub عبر `.gitignore`. لو مفيش key (لا في المتصفح ولا في الملف)، الأداة هتشتغل محلي بس.
 
 ## التشغيل
 افتح `index.html`، أو شغّل من المجلد:
