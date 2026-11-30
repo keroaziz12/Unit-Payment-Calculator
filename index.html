@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unit Payment Calculator</title>
+  <meta name="description" content="Private, browser-only tool for reading installment schedules and pricing a unit listing.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <div class="brand-mark">UP</div>
+      <div>
+        <h1>Unit Payment Calculator</h1>
+        <p>Schedule reader &amp; listing price builder</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="privacy-pill">Private &middot; runs in this browser only</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div class="main-col">
+      <!-- STEP 1 -->
+      <section class="card">
+        <div class="card-head">
+          <span class="step">1</span>
+          <div>
+            <h2>Upload the schedule</h2>
+            <p>Image, PDF, Excel/CSV — or just type the rows in step 2.</p>
+          </div>
+        </div>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose or drop a schedule file">
+          <input type="file" id="fileInput" accept="image/*,.pdf,.xlsx,.xls,.csv,.txt" hidden>
+          <div class="dz-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+          </div>
+          <strong>Drop the file here or click to browse</strong>
+          <span>PDF &middot; XLSX / XLS &middot; CSV &middot; PNG / JPG &middot; nothing is stored on a server</span>
+        </div>
+
+        <div class="preview-wrap" id="previewWrap" hidden>
+          <img id="preview" alt="Schedule preview">
+          <div class="preview-meta">
+            <span id="fileName" class="file-name"></span>
+            <span id="fileMeta" class="muted"></span>
+          </div>
+        </div>
+
+        <p class="hint auto-note">Reading starts automatically. No mode, no settings — just upload the schedule.</p>
+
+        <div class="progress" id="progressWrap" hidden>
+          <div class="progress-bar"><i id="progressBar"></i></div>
+          <span id="progressText" class="muted">Preparing…</span>
+        </div>
+        <p class="status" id="status" role="status"></p>
+      </section>
+
+      <!-- STEP 2 -->
+      <section class="card">
+        <div class="card-head">
+          <span class="step">2</span>
+          <div>
+            <h2>Installments</h2>
+            <p>Every extracted row is shown so you can correct it. Paid rows are excluded from the remaining.</p>
+          </div>
+        </div>
+
+        <div class="table-toolbar no-print">
+          <span class="badge" id="rowCount">0 rows</span>
+          <div class="toolbar-buttons">
+            <button class="btn ghost small" id="addRowBtn">+ Add row</button>
+            <button class="btn ghost small" id="demoBtn">Load example</button>
+            <button class="btn ghost small danger" id="clearRowsBtn">Clear</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="rows-table">
+            <thead>
+              <tr>
+                <th style="width:24%">Due date</th>
+                <th style="width:22%">Amount (EGP)</th>
+                <th>Note</th>
+                <th style="width:16%">Status</th>
+                <th class="no-print" style="width:40px"></th>
+              </tr>
+            </thead>
+            <tbody id="rowsBody"></tbody>
+          </table>
+        </div>
+
+        <div class="readout">
+          <div><span>Schedule total</span><strong id="scheduleTotal">0</strong></div>
+          <div><span>Excluded</span><strong id="paidTotal">0</strong></div>
+          <div><span>Unpaid rows</span><strong id="futureCount">0</strong></div>
+          <div class="highlight"><span>R — Remaining</span><strong id="remainingMain">0</strong></div>
+        </div>
+        <p class="hint" id="invalidHint" hidden></p>
+      </section>
+    </div>
+
+    <!-- STEP 3 -->
+    <aside class="side-col">
+      <section class="card result-card">
+        <div class="card-head">
+          <span class="step">3</span>
+          <div>
+            <h2>Owner &amp; listing price</h2>
+            <p>A is the owner's requested down payment, before commission.</p>
+          </div>
+        </div>
+
+        <label class="field big-field">
+          <span>Owner's requested down payment (A)</span>
+          <input type="text" id="buyerInput" inputmode="decimal" placeholder="e.g. 2,000,000" autocomplete="off">
+        </label>
+
+        <div class="control-grid">
+          <label class="field">
+            <span>Commission %</span>
+            <input type="number" id="commissionInput" value="2.5" min="0" step="0.1">
+          </label>
+          <label class="field">
+            <span>Decimals shown</span>
+            <select id="decimalsSelect">
+              <option value="0">Only if needed</option>
+              <option value="2">Always 2</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="warning" id="aWarning" hidden></div>
+
+        <details class="settings no-print">
+          <summary>Calculation settings</summary>
+          <div class="settings-body">
+            <label class="switch"><input type="checkbox" id="todayToggle" checked><span>Rows with no status: treat dates from today as unpaid</span></label>
+            <p class="hint" id="dateOrderHint">Date format: detected automatically.</p>
+            <label class="field">
+              <span>Ignore amounts below</span>
+              <input type="number" id="minAmount" value="1000" min="0" step="100">
+            </label>
+          </div>
+        </details>
+
+        <div class="equation">
+          <div class="eq-row"><span>A — Owner's requested down payment</span><strong id="eqNet">—</strong></div>
+          <div class="eq-row"><span>R — Unpaid installments</span><strong id="eqRemaining">—</strong></div>
+          <div class="eq-row"><span>T = A + R</span><strong id="eqT">—</strong></div>
+          <div class="eq-row"><span>C = <b id="eqCommPct">2.5</b>% of T</span><strong id="eqComm">—</strong></div>
+          <div class="eq-row subtotal"><span>DP = A + C</span><strong id="eqDown">—</strong></div>
+          <div class="eq-row total"><span>Total = DP + R</span><strong id="eqTotal">—</strong></div>
+        </div>
+
+        <p class="formula" id="formula">Enter A (the owner's requested down payment) to see the listing numbers.</p>
+
+        <div class="export-row no-print">
+          <button class="btn primary small" id="copyBtn">Copy</button>
+          <button class="btn ghost small" id="copyDetailsBtn">Copy details</button>
+          <button class="btn ghost small" id="csvBtn">CSV</button>
+          <button class="btn ghost small" id="jsonBtn">JSON</button>
+          <button class="btn ghost small" id="printBtn">Print</button>
+        </div>
+      </section>
+
+      <div class="tip no-print">
+        <strong>The exact formula used</strong>
+        <p>R = sum of unpaid installments &nbsp;·&nbsp; T = A + R &nbsp;·&nbsp; C = rate × T &nbsp;·&nbsp; DP = A + C &nbsp;·&nbsp; Total = DP + R. Money is handled in integer piastres, so the commission is rounded once at the end only.</p>
+      </div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
