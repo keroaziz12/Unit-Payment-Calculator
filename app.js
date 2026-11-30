@@ -498,17 +498,33 @@
     if (!imageCache.original) return { rows: [], text: '' };
     busy = true;
     el.progressWrap.hidden = false;
+    let aiError = '';
     try {
-      if (aiCredentials().key) {
-        try {
-          setProgress(15, 'Reading with AI…');
-          const aiText = await runAIVision();
-          const aiRows = rowsFromAI(aiText);
-          if (aiRows.length) {
-            setProgress(100, 'Done');
-            return { rows: aiRows, text: aiText, pass: 'AI' };
+      const creds = aiCredentials();
+      if (creds.key) {
+        const tryAI = async (label, opts) => {
+          try {
+            setProgress(15, `Reading with AI (${label})…`);
+            const text = await runAIVision(opts);
+            const found = rowsFromAI(text);
+            if (found.length) return { rows: found, text, pass: label };
+            aiError = 'the AI returned no rows';
+          } catch (e) {
+            aiError = e?.message || 'the AI request failed';
           }
-        } catch { /* fall through to local OCR */ }
+          return null;
+        };
+        let aiResult = await tryAI('AI', { model: creds.model });
+        if (!aiResult && creds.fallbackModel && creds.fallbackModel !== creds.model) {
+          aiResult = await tryAI('AI-2', { model: creds.fallbackModel });
+        }
+        if (!aiResult && creds.fallbackModel && creds.fallbackModel !== creds.model) {
+          aiResult = await tryAI('AI-2', { model: creds.fallbackModel, prompt: SIMPLE_AI_PROMPT });
+        }
+        if (aiResult) {
+          setProgress(100, 'Done');
+          return aiResult;
+        }
       }
       const enhanced = await getEnhanced();
       let oriented = await canvasFromUrl(enhanced);
@@ -543,15 +559,8 @@
           if (found.length >= 2) break;
         } catch { /* try the next pass */ }
       }
-      if (!best.rows.length && aiCredentials().key) {
-        try {
-          setProgress(30, 'AI fallback…');
-          const text = await runAIVision();
-          best = { rows: rowsFromAI(text), text, pass: 'ai' };
-        } catch { /* keep the local result */ }
-      }
       setProgress(100, 'Done');
-      return best;
+      return { ...best, error: best.rows.length ? '' : aiError };
     } finally {
       busy = false;
       el.progressWrap.hidden = true;
@@ -593,29 +602,47 @@
     return {
       key: String(cfg.geminiKey || settings.apiKey || '').trim(),
       model: String(cfg.geminiModel || settings.model || DEFAULTS.model).trim(),
+      fallbackModel: String(cfg.geminiFallbackModel || 'gemini-3.1-flash-lite').trim(),
     };
   }
 
-  async function runAIVision() {
-    const { key, model } = aiCredentials();
-    if (!key) throw new Error('No AI key is configured.');
+  const SIMPLE_AI_PROMPT = 'Extract every installment row from this image as JSON: {"rows":[{"date":"DD/MM/YYYY","amount":"digits only","label":"short note","status":"auto"}]}. Include all rows from the payment table. Ignore headings, signatures and totals. Copy every digit of each amount exactly; amounts may be up to 7 digits. Never drop or shorten a digit.';
+
+  function aiPrompt() {
+    return `Read this installment schedule (Arabic or English). Today is ${new Date().toISOString().slice(0,10)}. Return ONLY JSON: {"rows":[{"date":"DD/MM/YYYY","amount":"250000","label":"short note","status":"paid|unpaid|auto"}]}. Amounts as plain digits without commas. Copy every digit exactly; amounts may be up to 7 digits (for example 4650644). Never drop or shorten a digit. Use 4-digit years; if the year is missing use the next occurrence after today. Set status to "paid" ONLY when the row is clearly marked as paid, "unpaid" ONLY when clearly marked unpaid, otherwise "auto". Do not include headers or totals as rows.`;
+  }
+
+  async function runAIVision(opts = {}) {
+    const creds = aiCredentials();
+    if (!creds.key) throw new Error('No AI key is configured.');
+    const model = String(opts.model || creds.model).trim();
+    const prompt = opts.prompt || aiPrompt();
     const url = imageCache.original || await getEnhanced();
     const base64 = url.slice(url.indexOf(',') + 1);
     const mime = url.slice(url.indexOf(':') + 1, url.indexOf(';'));
-    const prompt = `Read this installment schedule (Arabic or English). Today is ${new Date().toISOString().slice(0,10)}. Return ONLY JSON: {"rows":[{"date":"DD/MM/YYYY","amount":"250000","label":"short note","status":"paid|unpaid|auto"}]}. Amounts as plain digits without commas. Use 4-digit years; if the year is missing use the next occurrence after today. Set status to "paid" ONLY when the row is clearly marked as paid, "unpaid" ONLY when clearly marked unpaid, otherwise "auto". Do not include headers or totals as rows.`;
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error?.message || `Gemini request failed (${res.status}).`);
-    const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-    if (!text) throw new Error('The AI returned an empty response.');
-    return text;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30000);
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(creds.key)}`, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: base64 } }] }],
+          generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) throw new Error('The Gemini API key is invalid. Replace it in config.js with a valid Google AI Studio key.');
+        throw new Error(data.error?.message || `Gemini request failed (${res.status}).`);
+      }
+      const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+      if (!text) throw new Error('The AI returned an empty response.');
+      return text;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function commitRows(extracted, message) {
@@ -645,7 +672,8 @@
         if (best.rows.length) {
           commitRows(best.rows, `Read ${best.rows.length} row(s) automatically (${best.pass || 'OCR'}). Check them below.`);
         } else {
-          setStatus('No date + amount rows found. Add the installments by hand in step 2.', true);
+          const why = best.error ? ` (${String(best.error).slice(0, 140)})` : '';
+          setStatus(`No date + amount rows found${why}. Add the installments by hand in step 2.`, true);
         }
       } catch (e) {
         setStatus(e?.message || 'The image could not be read.', true);
